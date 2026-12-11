@@ -1,0 +1,44 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowUpRight, BookOpen, CalendarClock, ClipboardCheck, FileCheck2 } from "lucide-react";
+import DashboardShell from "@/components/layout/DashboardShell";
+import ProfileSettings from "@/components/users/ProfileSettings";
+import IssueReporter from "@/components/portal/IssueReporter";
+import RoleMetrics from "@/components/portal/RoleMetrics";
+import { useAuth } from "@/context/AuthContext";
+import { assignmentsApi, coursesApi } from "@/lib/api";
+import { ROLES } from "@/lib/roles";
+
+const dateLabel = (value) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+
+export default function TeacherDashboard() {
+  const { token } = useAuth();
+  const [courses, setCourses] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [submissions, setSubmissions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try { const [c, a, s] = await Promise.all([coursesApi.list(token), assignmentsApi.list(token), assignmentsApi.submissions(token)]); setCourses(c.courses || []); setAssignments(a.assignments || []); setSubmissions(s.submissions || []); }
+    catch (err) { setError(err.message || "Could not load your teaching overview"); }
+    finally { setLoading(false); }
+  }, [token]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Initial authenticated dashboard fetch.
+  useEffect(() => { load(); }, [load]);
+  const pending = submissions.filter((submission) => submission.grade === null || submission.grade === undefined);
+
+  return <DashboardShell allowedRole={ROLES.TEACHER} title="Teaching dashboard" subtitle="Your courses, upcoming deadlines, and work to review">
+    <div className="mb-6 rounded-2xl bg-gradient-to-r from-[#102b5f] to-[#4356bd] p-6 text-white shadow-sm sm:p-8"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-indigo-200">Teacher workspace</p><h2 className="mt-2 text-2xl font-bold sm:text-3xl">Welcome to your teaching desk</h2><p className="mt-2 max-w-2xl text-sm text-indigo-100">Manage your course materials, publish assignments, and give students timely feedback.</p></div>
+    {error && <p role="alert" className="mb-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+    <RoleMetrics role="teacher" />
+    <div className="mb-7 grid gap-4 sm:grid-cols-3">{[{ label: "My courses", value: courses.length, icon: BookOpen, className: "bg-blue-50 text-blue-700" }, { label: "Assignments", value: assignments.length, icon: ClipboardCheck, className: "bg-indigo-50 text-indigo-700" }, { label: "To review", value: loading ? "—" : pending.length, icon: FileCheck2, className: "bg-amber-50 text-amber-700" }].map(({ label, value, icon: Icon, className }) => <article key={label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><span className={`inline-flex rounded-lg p-2 ${className}`}><Icon className="h-4 w-4" /></span><p className="mt-3 text-xs font-medium text-slate-500">{label}</p><p className="mt-1 text-2xl font-bold text-slate-900">{loading ? "—" : value}</p></article>)}</div>
+    <div className="grid gap-6 xl:grid-cols-[1.2fr_1fr]"><section><div className="mb-3 flex items-center justify-between"><h3 className="text-lg font-semibold text-slate-900">My courses</h3><Link href="/courses" className="inline-flex items-center gap-1 text-xs font-semibold text-blue-800">Manage courses<ArrowUpRight className="h-3.5 w-3.5" /></Link></div>{loading ? <div className="rounded-xl bg-white p-6 text-sm text-slate-500">Loading courses...</div> : courses.length ? <div className="grid gap-3 sm:grid-cols-2">{courses.map((course) => <article key={course._id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-xs font-bold uppercase tracking-widest text-blue-700">{course.code}</p><h4 className="mt-1 font-bold text-slate-900">{course.title}</h4><p className="mt-2 line-clamp-2 text-sm text-slate-500">{course.description || "No course description."}</p><div className="mt-4 flex justify-between text-xs text-slate-500"><span>{course.studentCount || 0} students</span><span className="capitalize">{course.status}</span></div></article>)}</div> : <div className="rounded-xl border border-dashed border-slate-300 bg-white p-7 text-sm text-slate-500">You have no courses yet. Create one from the Courses page.</div>}</section>
+      <div className="space-y-6"><section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><div className="mb-3 flex items-center justify-between"><h3 className="flex items-center gap-2 font-semibold text-slate-900"><FileCheck2 className="h-4 w-4 text-amber-700" />Needs review</h3><Link href="/assignments" className="text-xs font-semibold text-blue-800">Open assignments</Link></div>{pending.slice(0, 5).map((submission) => <div key={submission._id} className="border-t border-slate-100 py-3 first:border-0"><p className="font-medium text-slate-800">{submission.assignment?.title}</p><p className="mt-1 text-xs text-slate-500">{submission.student?.name} · {submission.assignment?.course?.code} · {dateLabel(submission.submittedAt)}</p></div>)}{!loading && pending.length === 0 && <p className="text-sm text-slate-500">No ungraded submissions.</p>}</section>
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><h3 className="mb-3 flex items-center gap-2 font-semibold text-slate-900"><CalendarClock className="h-4 w-4 text-blue-700" />Upcoming deadlines</h3>{assignments.filter((assignment) => new Date(assignment.dueAt) >= new Date()).slice(0, 4).map((assignment) => <p key={assignment._id} className="border-t border-slate-100 py-2.5 text-sm first:border-0"><span className="font-medium text-slate-800">{assignment.title}</span><span className="mt-0.5 block text-xs text-slate-500">{assignment.course?.code} · {dateLabel(assignment.dueAt)}</span></p>)}{!loading && assignments.filter((assignment) => new Date(assignment.dueAt) >= new Date()).length === 0 && <p className="text-sm text-slate-500">No upcoming deadlines.</p>}</section></div></div>
+    <div className="mt-8"><IssueReporter />
+      <ProfileSettings /></div>
+  </DashboardShell>;
+}

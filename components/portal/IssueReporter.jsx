@@ -1,0 +1,12 @@
+"use client";
+import { useState } from "react";
+import { MessageSquareWarning } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import { coordinatorApi } from "@/lib/api";
+export default function IssueReporter() {
+  const { token, user } = useAuth();
+  const [subject, setSubject] = useState(""); const [description, setDescription] = useState(""); const [category, setCategory] = useState("technical"); const [message, setMessage] = useState(""); const [saving, setSaving] = useState(false);
+  if (!["student", "teacher"].includes(user?.role)) return null;
+  const submit = async (e) => { e.preventDefault(); setSaving(true); setMessage(""); try { await coordinatorApi.createIssue(token, { subject, description, category }); setSubject(""); setDescription(""); setMessage("Your issue has been sent to the Coordinator."); } catch (err) { setMessage(err.message || "Could not submit issue."); } finally { setSaving(false); } };
+  return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="mb-4 flex items-center gap-2"><MessageSquareWarning className="h-5 w-5 text-blue-700"/><div><h3 className="font-semibold text-slate-900">Report an issue or complaint</h3><p className="text-xs text-slate-500">Your Coordinator can review and track this request.</p></div></div><form onSubmit={submit} className="grid gap-3 md:grid-cols-2"><input required maxLength={160} value={subject} onChange={e=>setSubject(e.target.value)} placeholder="Issue subject" className="rounded-lg border border-slate-300 px-3 py-2 text-sm"/><select value={category} onChange={e=>setCategory(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value="technical">Technical issue</option><option value="academic">Academic</option><option value="complaint">Complaint</option><option value="other">Other</option></select><textarea required maxLength={5000} rows={3} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Describe the issue..." className="md:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-sm"/><div className="flex flex-wrap items-center justify-between gap-2 md:col-span-2">{message && <p role="status" className="text-xs text-emerald-700">{message}</p>}<button disabled={saving} className="rounded-lg bg-blue-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Submitting..." : "Submit issue"}</button></div></form></section>;
+}
